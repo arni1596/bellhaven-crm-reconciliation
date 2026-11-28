@@ -83,7 +83,8 @@ class CrmClient:
             page += 1
         if total is None or len(rows) != total:
             raise CrmError(f"GET {path}: read {len(rows)} rows, API total is {total}")
-        ids = [row.get("account_id") or row.get("contact_id") for row in rows]
+        # Contacts also carry account_id. Identity is contact_id on that list.
+        ids = [row.get("contact_id") or row.get("account_id") for row in rows]
         if len(ids) != len(set(ids)):
             raise CrmError(f"GET {path}: duplicate ids in paged results")
         return rows, total
