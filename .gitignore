@@ -1,0 +1,10 @@
+.venv/
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+data/*.db
+data/*.json
+tests/fixtures/crm_seed.json
+logs/*.log
+.streamlit/
