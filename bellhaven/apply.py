@@ -337,6 +337,10 @@ def _duplicate(conn, client, proposal: dict) -> dict:
     if requires_chow(loser.get("lifetime_revenue"), loser.get("outstanding_ar")) or (money(loser.get("lifetime_revenue")) or 0) > 0 or (money(loser.get("outstanding_ar")) or 0) > 0:
         raise ApplyError("Refusing to inactivate an account with revenue or outstanding AR. That would bypass CHOW.")
     survivor = _resolve_survivor(client, action["target"])
+    if survivor["account_id"] == loser_id:
+        raise ApplyError(
+            f"Refusing to inactivate {loser_id}. It is the current CHOW account, not a duplicate of itself."
+        )
     body = {"duplicate_of_account": survivor["account_id"], "status": "Inactive"}
     if blank(loser.get("duplicate_of_account")) == survivor["account_id"] and loser.get("status") == "Inactive":
         return {"wrote": False, "already_applied": True, "account_id": loser_id, "duplicate_of_account": survivor["account_id"], "verified": True}

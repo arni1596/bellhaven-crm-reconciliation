@@ -1,4 +1,4 @@
 # Read-only daily refresh. This never approves and never writes to the CRM.
 # Set CLIPBOARD_CRM_TOKEN in the environment or in a gitignored .env file.
 CRON_TZ=America/Chicago
-15 6 * * * cd /path/to/bellhaven-recon && . .venv/bin/activate && set -a && [ -f .env ] && . ./.env && set +a && python -m bellhaven.pipeline >> logs/pipeline.log 2>&1
+15 6 * * * cd /path/to/bellhaven-recon && . .venv/bin/activate && set -a && [ -f .env ] && . ./.env && set +a && python -m bellhaven pipeline >> logs/pipeline.log 2>&1

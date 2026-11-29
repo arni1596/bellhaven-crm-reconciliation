@@ -527,6 +527,33 @@ def test_create_searches_before_posting_a_second_account(tmp_path):
     assert crm.creates == 2
 
 
+def test_apply_refuses_to_inactivate_the_chow_successor(tmp_path):
+    billed = _account(
+        account_id="BILLED",
+        parent_id="CEDAR",
+        lifetime_revenue=51250,
+        outstanding_ar=3800,
+        chow_current_account="NEW",
+    )
+    current = _account(account_id="NEW", name="Bellhaven of Marietta", parent_id="PARENT", parent_name="Bellhaven")
+    from bellhaven.proposals import _basis
+
+    proposal = {
+        "key": "duplicate:NEW",
+        "action": {"type": "duplicate", "loser_id": "NEW", "target": {"successor_of": "BILLED"}},
+        "basis": {"NEW": _basis(current)},
+    }
+    crm = MemoryCrm([_parent(), billed, current])
+    conn = connect(tmp_path / "state.db")
+    with pytest.raises(ApplyError, match="not a duplicate of itself"):
+        from bellhaven.apply import _duplicate
+
+        _duplicate(conn, crm, proposal)
+    assert crm.patches == []
+    assert crm.accounts["NEW"]["status"] == "Active"
+    assert crm.accounts["BILLED"]["parent_id"] == "CEDAR"
+
+
 def test_completed_chow_does_not_duplicate_the_current_account():
     billed = _account(
         account_id="BILLED",
