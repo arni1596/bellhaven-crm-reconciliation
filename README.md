@@ -68,16 +68,11 @@ python -m bellhaven report
 
 ## Two-minute recording
 
-The approvals and the Ashtabula rejection are already done. Do not click Approve, and do not talk as if the write is happening now.
+`demo/bellhaven-review.mp4` is 59 seconds and has no voiceover. The labels on screen are the explanation. `VIDEO_QA.md` maps each part to a timestamp.
 
-The take-home asks for a short demo, and the interview is a 30-minute walkthrough with a small code change. If a reviewer wants to see the Approve button itself, say that the live batch was already confirmed and verified, and show the stored result. Do not create a new live write for the camera. Fixture mode will not send an approval either.
+The first 46 seconds are a copy of the ledger in fixture mode. Approve cannot reach the CRM. The Grove City, Ashtabula, Marietta, and Kettering screens are the stored decisions. The Approve and Reject clicks are on a row titled LOCAL DEMO COPY. The last 13 seconds are a read-only account download: 127 accounts, the corrected Grove City name, Ashtabula still at PO Box 517, and Marietta’s billed revenue and successor. Do not record a new live write to replace this.
 
-1. Start with the problem. “Thirty-five communities were on the site. The CRM had the wrong owner, the wrong name, or no account. I did not write anything until the evidence was confirmed.”
-2. Status Applied. Open “Correct Bellhaven Rehabilitation & Nursing of Grove City.” “Same building, same phone. The only change was the name, and the read-back matched.”
-3. Status Rejected. Open “Update street for Bellhaven of Ashtabula.” “The site shows a street. The bill-to address is a PO Box. I left the PO Box.”
-4. Status Applied. Open “CHOW Bellhaven of Marietta.” “Both balances were above zero, so the old Cedar Trail account kept its parent and its money. The new Bellhaven account is the current one, linked from the old record.”
-5. Status Pending. Open Kettering. Do not choose a survivor. “Three records, one address, no phone or administrator match. I did not guess.”
-6. Close with the count. “Twenty-five verified writes, one rejection, one hold. The CRM went from 121 accounts to 127, and the two extra current accounts are the ownership successors, not duplicates.”
+This repository is not on public GitHub yet. Do not commit `.env` or anything in `data/`.
 
 ## CHOW
 

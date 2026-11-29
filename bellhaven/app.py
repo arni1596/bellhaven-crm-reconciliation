@@ -44,8 +44,23 @@ def live_client():
     return None, "unconfigured"
 
 
+demo_label = os.environ.get("BH_DEMO_LABEL")
+if demo_label:
+    st.markdown(
+        """
+        <style>
+          header, footer, [data-testid="stToolbar"] {visibility: hidden; height: 0;}
+          html, body, [class*="css"] {font-size: 17px;}
+          .stWarning {font-size: 16px;}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
 st.title("Bellhaven CRM reconciliation")
 st.caption("Nothing is written until you approve it. Rejected items stay rejected unless the underlying facts change.")
+if demo_label:
+    st.warning(demo_label)
 
 client, mode = live_client()
 if mode == "live":
@@ -185,10 +200,10 @@ if approve:
     if proposal["action"].get("type") == "none" or not proposal["executable"]:
         acknowledged_no_write(conn, proposal["key"], note or "Reviewed with no CRM write")
         st.success("Recorded. No CRM request was sent.")
-    elif mode != "live":
-        st.error("Approve did not run. Configure CLIPBOARD_CRM_TOKEN and refresh against the live sandbox.")
     elif not confirm:
         st.error("Check the confirmation box before Approve. Nothing was sent.")
+    elif mode != "live":
+        st.error("Approve did not run. Configure CLIPBOARD_CRM_TOKEN and refresh against the live sandbox.")
     elif proposal["action"].get("type") == "manual_cluster" and not survivor:
         st.error("Select the surviving account first. Nothing was sent.")
     else:

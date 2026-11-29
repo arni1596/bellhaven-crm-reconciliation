@@ -1,6 +1,45 @@
 # Interview guide
 
-This describes the code and the live sandbox after the confirmed batch. It does not describe a recording or a public GitHub publish, because those have not happened.
+This describes the code and the live sandbox after the confirmed batch. The recording is `demo/bellhaven-review.mp4`. It is a labeled database copy plus a read-only download, not footage of the original clicks. Public GitHub is not published yet.
+
+## Rehearsal
+
+These minutes are a way to practice. Clipboard may not follow them.
+
+0–3. Introduction and the business problem. A wrong parent sends the relationship to the wrong company. I did not write until a person confirmed the evidence.
+
+3–8. Data flow. `scrape.py` reads the site. `crm.py` reads accounts. `match.py` and `proposals.py` build one proposal per discrepancy. `app.py` is the only writer. `store.py` remembers the decision. `schedule/daily.cron` only runs the reader. `reporting.py` builds a local extract for the SQL.
+
+8–13. Matching and approval. The identity is the normalized street, city, and state. A duplicate is inactivated only when a survivor is unique and has no reason to keep a second billed account. Approve does nothing until the confirmation box is checked, then it re-reads the account.
+
+13–18. Three decisions. Marietta and Tiffin kept the Cedar Trail account because both balances were above zero. Ashtabula’s PO Box stayed because the website street does not prove the billing address is wrong. Kettering has three accounts and no survivor.
+
+18–22. SQL, tests, and the rerun. `queries/chow_integrity.sql` joins the later account to the pre-change extract. `queries/duplicate_risks.sql` does not call every shared address a duplicate. The rerun defect is in `INCIDENT.md`. AI wrote the first version. The live GET and the regression test are what caught it.
+
+22–27. A small edit from the three exercises at the bottom of this file. Run the named test. If it fails, revert the edit and say what you were trying to protect.
+
+27–30. Questions. Answer from the ledger and the read-back. Do not add a savings number.
+
+### Ninety seconds, in my own words
+
+Bellhaven published 35 communities. The CRM had 121 accounts, and some of those communities had the wrong name, the wrong owner, or no account. I treated the normalized street, city, and state as the identity. I did not write from the pipeline. I approved 25 changes after checking them, rejected Ashtabula because a street must not replace a billing PO Box, and left Kettering open because three accounts share the address and nothing picks a survivor. Marietta and Tiffin kept their billed accounts under Cedar Trail. The CRM now has 127 accounts. Two of the new ones are the current Bellhaven accounts, not duplicates. I would rather show the read-back than claim a revenue impact.
+
+### Ten questions worth expecting
+
+1. Why is the address the identity instead of the name? Names repeat across cities. The Kettering names are different and the address is the same, which is why a name match would have been the wrong tool.
+2. Why not inner-join parents? A missing parent would disappear. `ownership_quality.sql` keeps it.
+3. Why not merge Kettering? `choose_survivor` returns nothing. The SQL class is `active_ambiguous`.
+4. Why is Marietta not a parent update? Both revenue and AR are above zero. `requires_chow` is that rule.
+5. How do you know the money survived? The later GET matches the pre-change file: 51,250 and 3,800, parent unchanged, successor linked.
+6. What if the pre-change file is missing? The SQL says NOT VERIFIED. It does not say PASS.
+7. What did the rerun get wrong? It proposed the new Marietta account as a duplicate of the old one. That proposal is superseded and was not sent.
+8. What does the cron do? It runs `pipeline`, which only reads. It cannot approve.
+9. What did you personally check after the AI output? The facility count, the proposal list, the GET after each confirmed write, and the rerun that tried to inactivate the successors.
+10. What is still open? Kettering. Also the cron is not installed, and there is no public GitHub URL until I publish it.
+
+### If a live edit fails
+
+Stop. Do not click Approve. Run `pytest` on the test named in the exercise. If the failure is yours, `git diff` the function and put the old lines back. Say which account you were protecting. The sandbox batch is already verified, so a failed local edit does not require a CRM change.
 
 ## Three-minute explanation
 
@@ -52,7 +91,7 @@ After a verified write, the basis changes, so a naive rerun used to emit the sam
 
 ## SQL reports
 
-I do not have a verified prior job as a SQL developer. These queries belong to this project. Run `python -m bellhaven report`. It performs a read-only account download, reads the local ledger and the pre-change snapshot, and writes the gitignored file `data/reporting.sqlite`. The decision database alone does not contain the CRM.
+I do not have a verified prior job as a SQL developer. These queries belong to this project. One realistic change, if asked: in `queries/duplicate_risks.sql`, wrap the shared-location select so it returns only `pair_class = 'active_ambiguous'`. Kettering should remain and Marietta should disappear from that result. Revert it afterward. The checked-in query keeps every class because a CHOW pair and a duplicate are different decisions. Run `python -m bellhaven report`. It performs a read-only account download, reads the local ledger and the pre-change snapshot, and writes the gitignored file `data/reporting.sqlite`. The decision database alone does not contain the CRM.
 
 `queries/executive_summary.sql` is the 30-second table: 121 accounts before, 127 after, 25 approved operations, one rejection, one unresolved proposal, and two CHOW pairs whose parent, revenue, and AR still match the pre-change file. `queries/chow_integrity.sql` is the join that produces the Marietta and Tiffin PASS rows. `queries/duplicate_risks.sql` uses a window count by normalized address and does not call Kettering a duplicate. `queries/ownership_quality.sql` uses a left join so a missing parent still appears. `queries/reconciliation.sql` counts proposals, not HTTP calls, and left-joins created ids to prove they exist.
 

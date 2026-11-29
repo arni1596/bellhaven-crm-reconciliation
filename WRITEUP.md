@@ -1,17 +1,46 @@
 # Writeup
 
-Matching uses the normalized street, city, and state as identity. ZIP, phone, and care offerings support a match. They do not create one. A same name in another city, or a similar name on a different street, stays a separate account. Findlay is included because it is linked from the homepage and is not in the directory.
+## Problem
 
-When several CRM accounts share that address, the survivor is the only account with revenue or AR, otherwise the only Active Bellhaven account, otherwise the one whose phone matches the website. If none of those is unique, the review app asks for a choice. Kettering is that case and remains unresolved. Owosso is not: `001EGU7BMJ942ZTRE6` matches the website phone and administrator Gloria Lambert. The other Owosso account is Inactive and points at it with `duplicate_of_account`. Accounts with revenue or AR are not inactivated.
+Bellhaven’s site and its CRM did not describe the same facilities. A wrong parent sends outreach, contracting, and reporting to the wrong company. A wrong merge can also hide a billed account.
 
-Parent moves follow the billing rule. Marietta `001A34WFSUYHCRBLFT` had revenue 51,250 and AR 3,800 under Cedar Trail, so its parent was not changed. The current account is `001F49761B31896CE5` under Bellhaven, and the old account’s `chow_current_account` is that id. Tiffin `001U6RW32TY0WSXZZB` had revenue 84,000 and AR 12,400. Its parent stayed Cedar Trail, and `chow_current_account` is `0018E9B38FC64A0A12`. Lima, Findlay, and Zanesville had a zero balance on one side, so those existing accounts were re-parented. Alliance, Coldwater, and Sandusky are Needs Review. Sandusky still has revenue 130,000, AR 5,200, and its Bellhaven parent. Millstone at the same address was not linked.
+## Solution
 
-Ashtabula `001NXP9X46CWEPSLSV` still has billing street PO Box 517. The website street was not written. The proposal was rejected because a physical address does not prove the billing PO Box is wrong.
+I match a public facility to CRM accounts on the normalized street, city, and state. ZIP, phone, and the administrator can support a match. They do not create one. The pipeline only reads. A person approves one proposal at a time, and the app re-reads the account before it marks the proposal applied.
 
-The confirmed batch was 25 approvals, applied through the ledger. Each one was marked applied only after a live GET matched. A second read showed 127 accounts: the original 121, four new facilities, and two CHOW current accounts. New Carlisle Ohio, Union Square at 240 Market St, and Amberly Manor in Colorado Springs were not changed. The only open proposal is Kettering.
+## Implementation
 
-The pipeline only reads. Each approval re-reads the account and refuses the write if the evidence changed. A CHOW create that lands and whose link fails is reused on retry. A later pipeline run does not reopen a rejected item unless the evidence changed, and it does not treat a completed CHOW successor as a duplicate.
+The website scrape includes the directory and Findlay, which is linked from the homepage and is not in the directory. Proposals cover a missing account, a name or ZIP correction, a parent move, a duplicate, a change of ownership, or a Needs Review flag. The review app is the only place that writes. The ledger keeps the approval, the rejection, and the verified response. `schedule/daily.cron` runs the read-only pipeline. It is not installed on a server. The SQL reports read a point-in-time extract, not the decision ledger alone.
 
-AI tools wrote and reviewed this implementation. I checked the live website count, the paged CRM read, the proposal list, and the GET results after the confirmed writes. Tests cover the financial branches, a failed create, a partial CHOW, and a completed CHOW that must not be proposed again. They do not replace the live read-back.
+## Results
 
-Not done: the two-minute recording, publishing this repository to public GitHub, and any Kettering decision. I would not move contacts until the ownership queue is accepted, and I would add a server-side idempotency key so a lost POST does not depend on searching by note.
+These numbers were checked again with a read-only download and the ledger. No new CRM write was sent for that check.
+
+The site has 35 facilities. The CRM had 121 accounts and now has 127. I approved 25 operations: 8 field corrections, 3 parent corrections, 4 new accounts, 5 duplicate inactivations, 2 changes of ownership, and 3 Needs Review flags. I rejected the Ashtabula street change. Kettering is still unresolved.
+
+Grove City `001TZCSTBZFM6K5BGN` now uses the website name. Its parent is still Bellhaven, and its revenue and AR are still zero. Ashtabula `001NXP9X46CWEPSLSV` still has billing street PO Box 517. Marietta `001A34WFSUYHCRBLFT` still has revenue 51,250, AR 3,800, and the Cedar Trail parent. Its current account is `001F49761B31896CE5` under Bellhaven. Tiffin `001U6RW32TY0WSXZZB` still has revenue 84,000, AR 12,400, and the Cedar Trail parent. Its current account is `0018E9B38FC64A0A12`.
+
+I am not claiming revenue saved or time saved. The parent and duplicate fixes point the next owner report at the right account.
+
+## Quality
+
+Both balances have to be above zero before an account is treated as a billed history that must not be re-parented. A completed CHOW successor is not proposed as a duplicate of itself. That mistake appeared on a rerun, was not sent, and is covered by a test. `pytest` currently passes 24 tests. The tests use an in-memory CRM. The live GET is the check that matters after an approval.
+
+## AI
+
+AI tools wrote and reviewed most of this implementation. I did not treat the first queue as correct. I compared the website count, the paged CRM read, and the proposal list. After the confirmed writes I checked the GET results, including the two billed accounts and the Ashtabula PO Box. The rerun that tried to inactivate the new Marietta and Tiffin accounts was an AI-built mistake. I stopped it, kept those proposals superseded, and added a regression test. The tests do not replace that read-back.
+
+## Limitations
+
+Kettering has three active accounts at one address and no phone, administrator, or balance that picks a survivor. I did not guess. The SQL balance proof depends on the local pre-change file. Without that file the report says NOT VERIFIED. The daily command has not been watched on a real scheduler. A lost POST is found by searching for the proposal note because the API has no separate idempotency key. I would not move contacts until someone accepts the ownership queue.
+
+## Next
+
+1. Get a human decision for Kettering before any of those three accounts is inactivated.
+2. Ask the API owner for an idempotency key so a lost POST does not depend on the note search.
+3. Install the read-only cron only after the token is stored outside the repo.
+4. Leave non-Bellhaven accounts with a blank parent visible in the ownership query. Do not “fix” them just because the parent is empty.
+
+## Time
+
+I have not recorded a number of hours. I will add the actual time before I submit. I am not estimating it.
