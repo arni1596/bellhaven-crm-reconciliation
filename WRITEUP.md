@@ -43,4 +43,4 @@ Kettering has three active accounts at one address and no phone, administrator, 
 
 ## Time
 
-I have not recorded a number of hours. I will add the actual time before I submit. I am not estimating it.
+Focused work time was approximately 3.6 hours, excluding unattended AI processing time. That covers reviewing the CRM discrepancies, validating the proposed changes, testing the outcomes, and preparing the submission.
