@@ -8,3 +8,5 @@ data/*.json
 tests/fixtures/crm_seed.json
 logs/*.log
 .streamlit/
+
+data/*.sqlite
