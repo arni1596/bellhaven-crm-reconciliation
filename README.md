@@ -44,9 +44,30 @@ This repository does not document a prior Salesforce job. The 3.6 hours in the w
 
 ## How the solution works
 
+```mermaid
+flowchart LR
+  site[Public website] --> match[Address match]
+  crm[CRM read] --> match
+  match --> queue[One proposal at a time]
+  queue --> person[Person approves or rejects]
+  person --> writer[app.py is the only writer]
+  writer --> check[GET must match before applied]
+```
+
 `bellhaven/scrape.py` reads the public site, including Findlay, which is linked from the homepage and is not in the directory. `bellhaven/crm.py` reads the sandbox. `bellhaven/match.py` and `bellhaven/proposals.py` build one explainable proposal at a time. `python -m bellhaven pipeline` only reads. `bellhaven/app.py` is the only writer. `bellhaven/store.py` keeps the approval, the rejection, and the verified response. `schedule/daily.cron` would run the reader only. It is not installed on a server.
 
-The SQL in `queries/` runs against a gitignored point-in-time extract, not against the decision ledger alone. The decision ledger does not contain the full CRM.
+The SQL in `queries/` runs against a gitignored point-in-time extract, not against the decision ledger alone. The decision ledger does not contain the full CRM. `bellhaven/coverage.py` counts facilities, matches, protected accounts, duplicates, contact reviews, approvals, rejections, and open items. It does not calculate a completion percentage.
+
+Marietta, before and after the confirmed change of ownership:
+
+| | Billed account `001A34WFSUYHCRBLFT` | Current account |
+|---|---|---|
+| Before | Cedar Trail parent. Revenue 51,250. AR 3,800. No successor. | Did not exist. |
+| After | Same parent, revenue, and AR. `chow_current_account` is `001F49761B31896CE5`. | New Bellhaven account. Revenue 0. AR 0. Not a duplicate. |
+
+## Contact review, not a write
+
+Phone and administrator are used to choose a survivor or to support a PO Box match. They do not create a facility match by themselves. `bellhaven/contacts.py` lists administrator gaps: a website administrator with no active administrator contact on the current account, or an active administrator still sitting on an inactive duplicate. Every item has `executable` false and action type `none`. The generator is not called by the pipeline, so it cannot be approved into a CRM write. Phone and care type on an existing account are shown as evidence. They are not patched.
 
 ## Financial-integrity safeguards
 
@@ -82,7 +103,7 @@ python -m pytest
 
 If PowerShell blocks the activate script, run `.\.venv\Scripts\python -m pytest` instead.
 
-Without the sandbox token, `python -m pytest` is the check that runs. The recording, writeup, SQL files, and incident note are in the clone. `preflight`, `pipeline`, and `report` cannot read the sandbox. A fresh clone also has no review queue, because `data/` is not published.
+Without the sandbox token, `python -m pytest` is the check that runs. GitHub Actions runs that same command on pushes and pull requests, with no CRM secret. The recording, writeup, SQL files, and incident note are in the clone. `preflight`, `pipeline`, and `report` cannot read the sandbox. A fresh clone also has no review queue, because `data/` is not published.
 
 With a token, put `CLIPBOARD_CRM_TOKEN` in the environment or in an untracked `.env` copied from `.env.example`. Do not commit it. Do not print it.
 
