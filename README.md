@@ -1,10 +1,21 @@
 # Bellhaven CRM reconciliation
 
-Bellhaven’s public site listed 35 communities. The CRM sandbox had 121 accounts, and several of those communities pointed at the wrong owner, the wrong name, or no account at all. Sales ownership, contracting, and reporting follow the account parent, so a wrong parent sends the relationship to the wrong company.
+Bellhaven’s website and CRM disagreed about who owned 35 facilities. A wrong parent sends sales outreach, contracting, and reporting to the wrong company. I approved 25 CRM operations only after each proposal was checked. Two billed accounts, Marietta and Tiffin, kept their historical revenue, AR, and Cedar Trail parent. Ashtabula’s billing PO Box was rejected. Kettering is still unresolved: three accounts share one address, and nothing identifies a survivor.
 
-This project reads the website and the CRM, proposes one explainable change at a time, and writes only after a person approves it. Every approval is re-read from the API before it is marked done.
+Public repository: https://github.com/arni1596/bellhaven-crm-reconciliation
 
-Verified sandbox result: 25 approved operations, one rejected proposal, and one proposal left unresolved. The CRM now has 127 accounts. That is the original 121, four facilities that had no account, and two current accounts created for a change of ownership. No revenue change was measured. The parent and duplicate fixes are there so the next owner report is pointed at the right account.
+## For a reviewer
+
+- [Writeup](WRITEUP.md) — problem, results, AI review, and 3.6 hours of focused work
+- [SQL case study](SQL_CASE_STUDY.md) — Marietta, Kettering, and reconciliation completeness
+- [Incident](INCIDENT.md) — the rerun that tried to inactivate the new CHOW accounts
+- [Interview notes](INTERVIEW.md) — how to walk through the code
+- [Recording](demo/bellhaven-review.mp4) — 59 seconds, with the timestamp map in [VIDEO_QA.md](VIDEO_QA.md)
+- [Kettering hold](exceptions/kettering.md)
+
+## Verified results
+
+A later read-only download had 127 accounts: the original 121, four new facilities, and two change-of-ownership successors. No revenue impact was calculated.
 
 | What happened | Count | What it means |
 |---|---:|---|
@@ -17,65 +28,92 @@ Verified sandbox result: 25 approved operations, one rejected proposal, and one 
 | Rejected | 1 | Ashtabula’s PO Box was not replaced with the website’s physical street. |
 | Unresolved | 1 | Kettering has three accounts at one address and no evidence that picks a survivor. |
 
-The safeguard that matters: when both lifetime revenue and outstanding AR are above zero, the billed account’s parent does not change. A repeat run does not inactivate the new Bellhaven account created by that rule. Kettering stays open. The details are in `WRITEUP.md`, and the repeat-run defect is in `INCIDENT.md`.
+## My approach and AI-assisted workflow
 
-## Setup
+I reviewed and accepted these rules, and I did not approve a proposal that broke them:
+
+- The facility identity is the normalized street, city, and state. Phone, ZIP, and a similar name can support a match. They do not create one.
+- An account with both lifetime revenue and outstanding AR above zero keeps its parent. The current Bellhaven account is a new linked record.
+- A shared address is not a duplicate unless one survivor is uniquely supported. Otherwise the proposal stays pending.
+
+AI tools wrote most of the Python, the review app, the tests, and the SQL. I compared the proposal queue with the website count, the paged CRM read, and the account evidence. I approved the 25 operations, rejected the Ashtabula street change, and left Kettering pending. Those decisions are in [WRITEUP.md](WRITEUP.md) and [exceptions/kettering.md](exceptions/kettering.md).
+
+Each approval was marked applied only after a live GET matched. A later read-only download confirmed the account count, the Grove City name, the Ashtabula PO Box, and the Marietta and Tiffin balances and successor links. A repeat run then proposed inactivating those two successors. I did not send those proposals. They remain superseded. [INCIDENT.md](INCIDENT.md) records the defect, and a regression test now refuses a self-duplicate. The 24 automated tests use an in-memory CRM. They do not replace that read-back.
+
+This repository does not document a prior Salesforce job. The 3.6 hours in the writeup are focused review, validation, testing, and submission work, excluding unattended AI processing.
+
+## How the solution works
+
+`bellhaven/scrape.py` reads the public site, including Findlay, which is linked from the homepage and is not in the directory. `bellhaven/crm.py` reads the sandbox. `bellhaven/match.py` and `bellhaven/proposals.py` build one explainable proposal at a time. `python -m bellhaven pipeline` only reads. `bellhaven/app.py` is the only writer. `bellhaven/store.py` keeps the approval, the rejection, and the verified response. `schedule/daily.cron` would run the reader only. It is not installed on a server.
+
+The SQL in `queries/` runs against a gitignored point-in-time extract, not against the decision ledger alone. The decision ledger does not contain the full CRM.
+
+## Financial-integrity safeguards
+
+If both `lifetime_revenue` and `outstanding_ar` are above zero, the billed account is not re-parented. A new Bellhaven account is created, and `chow_current_account` on the old account points at it. Marietta stayed at revenue 51,250 and AR 3,800 under Cedar Trail. Tiffin stayed at revenue 84,000 and AR 12,400 under Cedar Trail. A completed successor is not proposed as a duplicate of the historical account. `queries/chow_integrity.sql` compares the later rows with the saved pre-change extract and returns NOT VERIFIED when that file is absent. It does not treat a missing file as a pass.
+
+## Demo
+
+[demo/bellhaven-review.mp4](demo/bellhaven-review.mp4) is 59 seconds and has no voiceover. It is not footage of the original approval clicks.
+
+The first 46 seconds use a copy of the ledger in fixture mode. Approve cannot reach the CRM. Grove City, Ashtabula, Marietta, and Kettering appear there as stored decisions. The Approve and Reject button presses are on a row titled LOCAL DEMO COPY. The last 13 seconds are a separate read-only download: 127 accounts, the corrected Grove City name, Ashtabula still at PO Box 517, and Marietta’s billed revenue and successor. [VIDEO_QA.md](VIDEO_QA.md) maps each timestamp.
+
+## Reproducibility
+
+Verified here with Python 3.12. `requirements.txt` allows newer compatible releases of requests, beautifulsoup4, pytest, and streamlit.
+
+Unix:
 
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
+python -m pytest
 ```
 
-Put `CLIPBOARD_CRM_TOKEN` in `.env` or the environment. Do not commit it. `.env`, `data/*.db`, and `data/*.json` are gitignored.
-
-Windows PowerShell, without printing the token:
+Windows PowerShell:
 
 ```powershell
-$secure = Read-Host "CRM token" -AsSecureString
-$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-try { $env:CLIPBOARD_CRM_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
-finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m pytest
 ```
 
-## Run
+If PowerShell blocks the activate script, run `.\.venv\Scripts\python -m pytest` instead.
+
+Without the sandbox token, `python -m pytest` is the check that runs. The recording, writeup, SQL files, and incident note are in the clone. `preflight`, `pipeline`, and `report` cannot read the sandbox. A fresh clone also has no review queue, because `data/` is not published.
+
+With a token, put `CLIPBOARD_CRM_TOKEN` in the environment or in an untracked `.env` copied from `.env.example`. Do not commit it. Do not print it.
+
+Unix:
 
 ```bash
+cp .env.example .env
 python -m bellhaven preflight
 python -m bellhaven pipeline
 python -m streamlit run bellhaven/app.py --server.port 8765 --server.address 127.0.0.1
 ```
 
-`pipeline` only reads. Approve and Reject are in the app. A second pipeline run keeps a rejected item rejected unless the evidence changed. It also leaves a verified approval in place, and it does not inactivate the current account created by a completed CHOW.
+Windows PowerShell, without printing the token:
 
-The confirmed sandbox batch is recorded in `WRITEUP.md`. Kettering remains pending on purpose. See `exceptions/kettering.md`. The daily job is `schedule/daily.cron`. It runs `pipeline` only.
-
-## Limitations
-
-The review ledger has no Hold status. A human hold stays pending, with the reason written beside the proposal. Phone and administrator differences are shown as evidence and are not patched. A lost POST is recovered by searching for the proposal note. The API does not provide a separate idempotency key. Tests use an in-memory CRM. The live read-back is the check that matters after an approval.
-
-This environment was verified with Python 3.12, requests 2.34.2, beautifulsoup4 4.15.0, pytest 9.2.0, and streamlit 1.67.0. `requirements.txt` allows newer compatible releases. Tests use an in-memory CRM. Live calls need `CLIPBOARD_CRM_TOKEN`. Without it, `preflight` and `pipeline` cannot read the sandbox. The app can still open a saved queue.
-
-## Tests
-
-```bash
-pytest
-python -m bellhaven report
+```powershell
+Copy-Item .env.example .env
+$secure = Read-Host "CRM token" -AsSecureString
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+try { $env:CLIPBOARD_CRM_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+python -m bellhaven preflight
+python -m bellhaven pipeline
+python -m streamlit run bellhaven/app.py --server.port 8765 --server.address 127.0.0.1
 ```
 
-`report` only downloads accounts and reads the local ledger. It writes `data/reporting.sqlite`, which is gitignored, and prints the queries in `queries/`. That file is a point-in-time extract, not a live warehouse. Balance checks use `data/crm_snapshot.json` from before the confirmed writes. Without that file, CHOW balance checks print NOT VERIFIED. `queries/ledger.sql` still reads only the decision database. The reports do not calculate savings or revenue impact. Blank parent ids on non-Bellhaven accounts are listed so they are visible. They were not part of the approved Bellhaven batch.
+`pipeline` only reads. Approve and Reject are in the app, and Approve requires the confirmation box. A second pipeline run keeps a rejection unless the evidence changed, leaves a verified approval in place, and does not inactivate a completed CHOW successor.
 
-## Two-minute recording
+`python -m bellhaven report` is also read-only. It needs the token and the local pre-change file `data/crm_snapshot.json`. It writes gitignored `data/reporting.sqlite` and prints `queries/`. Without the pre-change file, the CHOW balance columns say NOT VERIFIED.
 
-`demo/bellhaven-review.mp4` is 59 seconds and has no voiceover. The labels on screen are the explanation. `VIDEO_QA.md` maps each part to a timestamp.
+## Limitations and documentation
 
-The first 46 seconds are a copy of the ledger in fixture mode. Approve cannot reach the CRM. The Grove City, Ashtabula, Marietta, and Kettering screens are the stored decisions. The Approve and Reject clicks are on a row titled LOCAL DEMO COPY. The last 13 seconds are a read-only account download: 127 accounts, the corrected Grove City name, Ashtabula still at PO Box 517, and Marietta’s billed revenue and successor. Do not record a new live write to replace this.
+The ledger has no Hold status. Kettering stays pending, with the reason in [exceptions/kettering.md](exceptions/kettering.md). Phone and administrator differences are shown and are not patched. A lost POST is recovered by searching for the proposal note, because the API has no separate idempotency key. Blank parents on non-Bellhaven accounts are listed in `queries/ownership_quality.sql`. They were not part of the approved batch.
 
-Public repository: https://github.com/arni1596/bellhaven-crm-reconciliation
-
-Do not commit `.env` or anything in `data/`.
-
-## CHOW
-
-If an account must change parent and both `lifetime_revenue` and `outstanding_ar` are above zero, the old account is not re-parented. A new Bellhaven account is created and `chow_current_account` on the old account is set to the new id. Otherwise the existing account is re-parented. A failed create is not posted again if the new account can already be found.
+The full decision record is [WRITEUP.md](WRITEUP.md). The SQL examples are [SQL_CASE_STUDY.md](SQL_CASE_STUDY.md). The rerun defect is [INCIDENT.md](INCIDENT.md).

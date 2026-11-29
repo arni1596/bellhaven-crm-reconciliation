@@ -19,7 +19,7 @@ Verified on 29 Nov 2026 from the website, a read-only account download, the loca
 | Errors | `apply.py` stale check and read-back | Tests cover a failed create, a partial CHOW, and a refused self-duplicate. | I have not forced a live API failure since the batch. | No |
 | Local app | `bellhaven/app.py` | Opens the stored queue. Fixture mode cannot write. | Needs a token to refresh the live queue. | No |
 | Public source repository | https://github.com/arni1596/bellhaven-crm-reconciliation | Public and pushed from this project. `.env`, `data/*.db`, `data/*.json`, and `data/*.sqlite` are ignored. Tracked files have no token. | None for the repository itself. | No |
-| Two-minute demonstration | `demo/bellhaven-review.mp4`, `VIDEO_QA.md` | 59 seconds. It plays. It separates the stored decisions, the button gate, and a later read-only download. | No voiceover. No footage of the original clicks. | No, if the note in `VIDEO_QA.md` is included. |
+| Short demonstration | `demo/bellhaven-review.mp4`, `VIDEO_QA.md` | The file is 59 seconds. It plays. It separates stored decisions, a labeled local button demo, and a later read-only download. | No voiceover. It is not footage of the original approval clicks. | No, if `VIDEO_QA.md` is included. |
 | Time spent | `WRITEUP.md` | Approximately 3.6 hours of focused work, excluding unattended AI processing time. | None. This is the number supplied for the submission. | No |
 | Approach and AI use | `WRITEUP.md` | States what was generated and what was checked against the live reads and tests. | None. | No |
 | Next steps | `WRITEUP.md` | Ranked by the operational risk, not by new tools. | None. | No |
