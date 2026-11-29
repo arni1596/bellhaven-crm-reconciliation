@@ -1,6 +1,6 @@
 # Interview guide
 
-This describes the code and the live sandbox after the confirmed batch. The recording is `demo/bellhaven-review.mp4`. It is a labeled database copy plus a read-only download, not footage of the original clicks. Public GitHub is not published yet.
+This describes the code and the live sandbox after the confirmed batch. The recording is `demo/bellhaven-review.mp4`. It is a labeled database copy plus a read-only download, not footage of the original clicks. The public repository is https://github.com/arni1596/bellhaven-crm-reconciliation.
 
 ## Rehearsal
 
@@ -35,7 +35,7 @@ Bellhaven published 35 communities. The CRM had 121 accounts, and some of those 
 7. What did the rerun get wrong? It proposed the new Marietta account as a duplicate of the old one. That proposal is superseded and was not sent.
 8. What does the cron do? It runs `pipeline`, which only reads. It cannot approve.
 9. What did you personally check after the AI output? The facility count, the proposal list, the GET after each confirmed write, and the rerun that tried to inactivate the successors.
-10. What is still open? Kettering. Also the cron is not installed, and there is no public GitHub URL until I publish it.
+10. What is still open? Kettering. The cron is not installed on a server. The public repository is https://github.com/arni1596/bellhaven-crm-reconciliation.
 
 ### If a live edit fails
 

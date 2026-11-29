@@ -72,7 +72,9 @@ python -m bellhaven report
 
 The first 46 seconds are a copy of the ledger in fixture mode. Approve cannot reach the CRM. The Grove City, Ashtabula, Marietta, and Kettering screens are the stored decisions. The Approve and Reject clicks are on a row titled LOCAL DEMO COPY. The last 13 seconds are a read-only account download: 127 accounts, the corrected Grove City name, Ashtabula still at PO Box 517, and Marietta’s billed revenue and successor. Do not record a new live write to replace this.
 
-This repository is not on public GitHub yet. Do not commit `.env` or anything in `data/`.
+Public repository: https://github.com/arni1596/bellhaven-crm-reconciliation
+
+Do not commit `.env` or anything in `data/`.
 
 ## CHOW
 
