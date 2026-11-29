@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
 
 from .config import API_BASE, DB_PATH, SITE_BASE, token_configured
@@ -35,7 +36,7 @@ def preflight() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Bellhaven CRM reconciliation")
-    parser.add_argument("command", choices=["preflight", "pipeline", "serve"])
+    parser.add_argument("command", choices=["preflight", "pipeline", "serve", "report"])
     parser.add_argument("--db", default=str(DB_PATH))
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args(argv)
@@ -46,6 +47,33 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({key: value for key, value in summary.items() if key != "open"}, indent=2))
         for item in summary["open"]:
             print(f"{item['category']} | {item['confidence']} | {item['title']}")
+        return 0
+    if args.command == "report":
+        from pathlib import Path
+
+        from .reporting import REPORT_FILES, build_live_extract, run_report_file
+
+        report_path = Path(args.db).resolve().parent / "reporting.sqlite"
+        before_path = report_path.parent / "crm_snapshot.json"
+        if not before_path.exists():
+            print("crm_snapshot_missing")
+            print("A pre-change account file is required for balance comparisons. No CRM call was made.")
+            return 2
+        built = build_live_extract(report_path, Path(args.db), before_path)
+        print(f"extract={built}")
+        print("point_in_time=true writes=0")
+        connection = sqlite3.connect(built)
+        connection.row_factory = sqlite3.Row
+        for name in REPORT_FILES:
+            print(f"\n## {name}")
+            for rows in run_report_file(connection, name):
+                if not rows:
+                    print("(no rows)")
+                    continue
+                print("\t".join(rows[0].keys()))
+                for row in rows:
+                    print("\t".join("" if value is None else str(value) for value in row.values()))
+        connection.close()
         return 0
     if args.command == "serve":
         import os

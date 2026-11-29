@@ -61,10 +61,10 @@ This environment was verified with Python 3.12, requests 2.34.2, beautifulsoup4 
 
 ```bash
 pytest
-sqlite3 data/state.db < queries/ledger.sql
+python -m bellhaven report
 ```
 
-The SQL file only reads the local decision database.
+`report` only downloads accounts and reads the local ledger. It writes `data/reporting.sqlite`, which is gitignored, and prints the queries in `queries/`. That file is a point-in-time extract, not a live warehouse. Balance checks use `data/crm_snapshot.json` from before the confirmed writes. Without that file, CHOW balance checks print NOT VERIFIED. `queries/ledger.sql` still reads only the decision database. The reports do not calculate savings or revenue impact. Blank parent ids on non-Bellhaven accounts are listed so they are visible. They were not part of the approved Bellhaven batch.
 
 ## Two-minute recording
 

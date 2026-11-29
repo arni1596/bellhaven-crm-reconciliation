@@ -50,6 +50,26 @@ After a verified write, the basis changes, so a naive rerun used to emit the sam
 
 3. “Willow Creek used to be Sunny Acres, and the phone does not match. Why rename it?” It is the only account at 8060 Willow Creek Lane and it was already under Bellhaven. The address is the identity rule. The missing phone and contact are why that approval was medium confidence. It was in the batch I confirmed, and the GET shows the new name with the same parent and zero balances.
 
+## SQL reports
+
+I do not have a verified prior job as a SQL developer. These queries belong to this project. Run `python -m bellhaven report`. It performs a read-only account download, reads the local ledger and the pre-change snapshot, and writes the gitignored file `data/reporting.sqlite`. The decision database alone does not contain the CRM.
+
+`queries/executive_summary.sql` is the 30-second table: 121 accounts before, 127 after, 25 approved operations, one rejection, one unresolved proposal, and two CHOW pairs whose parent, revenue, and AR still match the pre-change file. `queries/chow_integrity.sql` is the join that produces the Marietta and Tiffin PASS rows. `queries/duplicate_risks.sql` uses a window count by normalized address and does not call Kettering a duplicate. `queries/ownership_quality.sql` uses a left join so a missing parent still appears. `queries/reconciliation.sql` counts proposals, not HTTP calls, and left-joins created ids to prove they exist.
+
+Five questions:
+
+1. Why left join instead of inner join? In `ownership_quality.sql`, an inner join to the parent would drop accounts whose parent id is blank or unknown. The left join keeps them and the `CASE` labels them `missing_parent` or `invalid_parent_reference`.
+
+2. How does the duplicate query find shared locations? `duplicate_risks.sql` computes `COUNT(*) OVER (PARTITION BY location_key)` and then keeps keys with `HAVING COUNT(DISTINCT account_id) > 1`. The location key is the normalized street, city, and state built when the extract is loaded.
+
+3. Why not merge every same-address pair? The same query labels a CHOW link `valid_chow_pair`, an inactive pointer `recorded_duplicate`, and Kettering’s three active rows `active_ambiguous`. Same address is not enough to choose a survivor.
+
+4. How do you prove CHOW preserved the balances? `chow_integrity.sql` joins the later historical account to `snapshot = 'before'` and to the successor. Marietta stayed at revenue 51,250 and AR 3,800 under Cedar Trail, and the successor `001F49761B31896CE5` is under Bellhaven and is not a duplicate. If the before row is missing, the result is NOT VERIFIED.
+
+5. What happens if the data is missing or stale? The extract is one point in time. A missing pre-change file makes the balance columns NOT VERIFIED. A created id that is absent from the later download shows up in the reconciliation discrepancy query. The report does not refresh itself and does not write to the CRM.
+
+Five-minute exercise, only if asked: in `queries/ownership_quality.sql`, add `AND f.name LIKE 'Bellhaven %'` to the missing-parent query. Re-run `python -m bellhaven report`. Say what disappeared: non-Bellhaven accounts with a blank parent. Also say what that filter would hide inside Kettering: `0016KTS1UAWBRXS09J` does not start with Bellhaven, so the narrower query would no longer show that one of the three unresolved accounts has no parent. Revert the filter afterward. The checked-in query is the wider one on purpose.
+
 The posted technical walkthrough is 30 minutes: demo, explain a decision, and make a small change. These three are the changes to practice. The first one is already in the code. The other two are not, so make them only if asked, then revert them if you do not want them in the submission.
 
 1. Refuse a self-duplicate. `bellhaven/apply.py`, `_duplicate`, after `_resolve_survivor`. If `survivor["account_id"] == loser_id`, raise `ApplyError` and do not PATCH. That stops the CHOW successor from being inactivated as a duplicate of itself. The test is `test_apply_refuses_to_inactivate_the_chow_successor`. It expects no patches and the current account still Active. To reverse it, delete that `if` and the test.
