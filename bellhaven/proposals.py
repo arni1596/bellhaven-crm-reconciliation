@@ -256,6 +256,8 @@ def build_proposals(index: MatchIndex, contacts: list[dict] | None = None) -> tu
         proposals.extend(_cluster(match, parent_id, contacts, confirmed))
 
     for account in index.stale_accounts:
+        if account.get("status") == "Needs Review":
+            continue
         proposals.append(_stale(account, index.colocated.get(account["account_id"], [])))
     return proposals, confirmed
 
@@ -495,7 +497,10 @@ def _cluster(match: FacilityMatch, parent_id: str, contacts: list[dict], confirm
     if parent_wrong and branch == "hold":
         out.append(_hold_parent(match, original, "The surviving account has unreadable or negative financials, so its parent was not changed."))
     elif parent_wrong and branch == "chow":
-        out.append(_chow(match, original, parent_id, {}))
+        # A completed CHOW already points at the current Bellhaven account.
+        # Do not create another one on the next run.
+        if not blank(original.get("chow_current_account")):
+            out.append(_chow(match, original, parent_id, {}))
     else:
         body = _changes_for_survivor(original, facility, parent_id)
         if parent_wrong and branch == "direct":
@@ -532,16 +537,15 @@ def _cluster(match: FacilityMatch, parent_id: str, contacts: list[dict], confirm
                     )
                 )
             )
+    linked = blank(original.get("chow_current_account"))
     for account in match.accounts:
         if account["account_id"] == survivor_id:
             continue
-        if (
-            account.get("status") == "Inactive"
-            and account.get("duplicate_of_account")
-            and parent_wrong
-            and branch != "chow"
-            and account.get("duplicate_of_account") == survivor_id
-        ):
+        # The CHOW successor is the current facility account, not a duplicate.
+        if linked and account["account_id"] == linked:
+            continue
+        already = blank(account.get("duplicate_of_account"))
+        if account.get("status") == "Inactive" and already and already in {survivor_id, linked}:
             continue
         if (money(account.get("lifetime_revenue")) or 0) > 0 or (money(account.get("outstanding_ar")) or 0) > 0:
             # Defensive: choose_survivor should have preferred this account.

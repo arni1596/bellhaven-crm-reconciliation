@@ -9,7 +9,7 @@ from bellhaven.models import Facility
 from bellhaven.normalize import money, requires_chow
 from bellhaven.proposals import build_proposals, ownership_branch
 from bellhaven.scrape import parse_detail, parse_homepage_count, parse_listing, scrape
-from bellhaven.store import connect, get_proposal, list_proposals, mark_rejected, sync_proposals, start_run
+from bellhaven.store import connect, get_proposal, list_proposals, mark_applied, mark_rejected, sync_proposals, start_run
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = ROOT / "tests" / "fixtures" / "crm_seed.json"
@@ -525,3 +525,91 @@ def test_create_searches_before_posting_a_second_account(tmp_path):
     assert crm.creates == 1
     apply_proposal(conn2, crm, second[0].key, "retry")
     assert crm.creates == 2
+
+
+def test_completed_chow_does_not_duplicate_the_current_account():
+    billed = _account(
+        account_id="BILLED",
+        name="Bellhaven of Marietta",
+        parent_id="CEDAR",
+        lifetime_revenue=51250,
+        outstanding_ar=3800,
+        chow_current_account="NEW",
+        billing_street="805 Colegate Dr",
+        billing_city="Marietta",
+        billing_zip="45750",
+    )
+    current = _account(
+        account_id="NEW",
+        name="Bellhaven of Marietta",
+        parent_id="PARENT",
+        parent_name="Bellhaven",
+        billing_street="805 Colegate Dr",
+        billing_city="Marietta",
+        billing_zip="45750",
+    )
+    facility = _facility(slug="bellhaven-of-marietta", name="Bellhaven of Marietta", street="805 Colegate Dr", city="Marietta", zip="45750")
+    proposals, _ = _kinds([facility], [_parent(), billed, current])
+    assert [item.action["type"] for item in proposals] == []
+
+
+def test_finished_duplicate_and_review_flag_are_not_proposed_again():
+    loser = _account(account_id="COPY", name="Cedar Trail of Lima", parent_id="CEDAR", status="Inactive", duplicate_of_account="KEEP")
+    winner = _account(account_id="KEEP", name="Bellhaven of Lima", parent_id="PARENT", parent_name="Bellhaven")
+    gone = _account(
+        account_id="GONE",
+        name="Bellhaven of Coldwater",
+        parent_id="PARENT",
+        parent_name="Bellhaven",
+        status="Needs Review",
+        billing_street="90 N Michigan Ave",
+        billing_city="Coldwater",
+        billing_state="MI",
+        billing_zip="49036",
+    )
+    proposals, _ = _kinds([_facility()], [_parent(), loser, winner, gone])
+    assert [item.key for item in proposals] == []
+
+
+def test_completed_work_returns_to_applied_when_it_is_no_longer_proposed(tmp_path):
+    account = _account(account_id="LIMA", name="Old Name", parent_id="PARENT")
+    proposals, _ = _kinds([_facility(name="Bellhaven of Lima")], [_parent(), account])
+    conn = connect(tmp_path / "state.db")
+    first = start_run(conn, "test")
+    payload = [item.to_dict() for item in proposals]
+    sync_proposals(conn, payload, first)
+    mark_applied(conn, proposals[0].key, {"verified": True}, "done")
+    changed = json.loads(json.dumps(payload[0]))
+    changed["basis"][account["account_id"]]["name"] = "Bellhaven of Lima"
+    from bellhaven.proposals import _fingerprint
+
+    changed["fingerprint"] = _fingerprint(changed["key"], changed["action"], changed["basis"], changed["facility"])
+    second = start_run(conn, "test")
+    assert sync_proposals(conn, [changed], second)["reconsider"] == 1
+    assert get_proposal(conn, proposals[0].key)["status"] == "needs_reconsideration"
+    third = start_run(conn, "test")
+    sync_proposals(conn, [], third)
+    assert get_proposal(conn, proposals[0].key)["status"] == "applied"
+    assert get_proposal(conn, proposals[0].key)["result"]["verified"] is True
+
+
+def test_rejected_work_stays_rejected_when_it_is_no_longer_proposed(tmp_path):
+    account = _account(account_id="LIMA", name="Old Name", parent_id="PARENT")
+    proposals, _ = _kinds([_facility(name="Bellhaven of Lima")], [_parent(), account])
+    conn = connect(tmp_path / "state.db")
+    first = start_run(conn, "test")
+    payload = [item.to_dict() for item in proposals]
+    sync_proposals(conn, payload, first)
+    mark_rejected(conn, proposals[0].key, "keep the old name")
+    changed = json.loads(json.dumps(payload[0]))
+    changed["facility"]["name"] = "Bellhaven of Lima North"
+    changed["action"]["body"]["name"] = "Bellhaven of Lima North"
+    from bellhaven.proposals import _fingerprint
+
+    changed["fingerprint"] = _fingerprint(changed["key"], changed["action"], changed["basis"], changed["facility"])
+    second = start_run(conn, "test")
+    sync_proposals(conn, [changed], second)
+    assert get_proposal(conn, proposals[0].key)["status"] == "needs_reconsideration"
+    third = start_run(conn, "test")
+    sync_proposals(conn, [], third)
+    assert get_proposal(conn, proposals[0].key)["status"] == "rejected"

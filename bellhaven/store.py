@@ -173,14 +173,43 @@ def sync_proposals(conn: sqlite3.Connection, proposals: list[dict], run_id: int)
     for key, row in existing.items():
         if key in incoming:
             continue
-        if row["status"] in OPEN_STATUSES:
+        if row["status"] not in OPEN_STATUSES:
+            continue
+        restored = _completed_disposition(conn, key) if row["status"] == "needs_reconsideration" else None
+        if restored:
             conn.execute(
-                "UPDATE proposals SET status = 'superseded', updated_at = ?, run_id = ? WHERE key = ?",
-                (utcnow(), run_id, key),
+                "UPDATE proposals SET status = ?, updated_at = ?, run_id = ? WHERE key = ?",
+                (restored, utcnow(), run_id, key),
             )
-            counts["superseded"] += 1
+            counts["refreshed"] += 1
+            continue
+        conn.execute(
+            "UPDATE proposals SET status = 'superseded', updated_at = ?, run_id = ? WHERE key = ?",
+            (utcnow(), run_id, key),
+        )
+        counts["superseded"] += 1
     conn.commit()
     return counts
+
+
+def _completed_disposition(conn, key: str) -> str | None:
+    """Return apply or reject when a finished decision is no longer proposed.
+
+    A later run can mark that row needs_reconsideration because the basis
+    changed after the write. Once the generator stops emitting it, the
+    finished disposition stands.
+    """
+    row = conn.execute(
+        """
+        SELECT action FROM decisions
+        WHERE proposal_key = ? AND action IN ('apply', 'reject')
+        ORDER BY id DESC LIMIT 1
+        """,
+        (key,),
+    ).fetchone()
+    if row is None:
+        return None
+    return "applied" if row["action"] == "apply" else "rejected"
 
 
 def _decision(conn, key: str, action: str, note: str, fingerprint: str) -> None:
