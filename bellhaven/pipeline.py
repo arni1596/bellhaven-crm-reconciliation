@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 
 from .config import CRM_FIXTURE, DB_PATH, token_configured
@@ -37,19 +38,19 @@ def run(db_path=None, client=None, facilities: list[Facility] | None = None, sou
     index = match_accounts(facilities, accounts)
     proposals, confirmed = build_proposals(index, contacts)
     payload = [item.to_dict() for item in proposals]
-    conn = connect(db_path)
-    run_id = start_run(conn, source)
-    counts = sync_proposals(conn, payload, run_id)
-    finish_run(
-        conn,
-        run_id,
-        website_count=len(facilities),
-        crm_count=len(accounts),
-        proposal_count=len(payload),
-        confirmed_count=len(confirmed),
-        error="",
-    )
-    open_rows = list_proposals(conn, "pending") + list_proposals(conn, "needs_reconsideration")
+    with closing(connect(db_path)) as conn:
+        run_id = start_run(conn, source)
+        counts = sync_proposals(conn, payload, run_id)
+        finish_run(
+            conn,
+            run_id,
+            website_count=len(facilities),
+            crm_count=len(accounts),
+            proposal_count=len(payload),
+            confirmed_count=len(confirmed),
+            error="",
+        )
+        open_rows = list_proposals(conn, "pending") + list_proposals(conn, "needs_reconsideration")
     by_category = Counter(item["category"] for item in open_rows)
     return {
         "source": source,

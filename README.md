@@ -4,6 +4,17 @@ Bellhaven’s website and CRM disagreed about who owned 35 facilities. A wrong p
 
 Public repository: https://github.com/arni1596/bellhaven-crm-reconciliation
 
+## Review in 60 seconds
+
+**Problem.** Facility ownership differed across sources, so a mechanical update could move an account with billing history to the wrong parent.
+
+**Guardrail.** Preserve billed revenue, balances and historical ownership. Use a linked successor when evidence supports an ownership change. Leave ambiguous matches pending for human review.
+
+**Result.** The existing case study records 25 approved operations and documents the preserved histories, rejected address change and unresolved duplicate. See the verified results below and the [rerun incident](INCIDENT.md).
+
+**Try it offline.** With the repository dependencies installed, run `python -m bellhaven.demo`. Fictional records exercise the existing review pipeline using a disposable SQLite ledger. It returns an ownership-change recommendation without visiting the website, reading CRM credentials or writing to CRM.
+
+
 ## For a reviewer
 
 - [Writeup](WRITEUP.md) — problem, results, AI review, and 3.6 hours of focused work
