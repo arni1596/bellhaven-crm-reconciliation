@@ -1,5 +1,3 @@
-"""Apply one approved proposal. Re-reads the CRM and will not write from stale evidence."""
-
 from __future__ import annotations
 
 import json

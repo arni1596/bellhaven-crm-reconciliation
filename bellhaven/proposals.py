@@ -1,5 +1,3 @@
-"""Turn matches into explainable proposed actions. This module does not call the API."""
-
 from __future__ import annotations
 
 import hashlib
@@ -396,7 +394,6 @@ def _chow(match: FacilityMatch, account: dict, parent_id: str, desired: dict) ->
     facility = match.facility
     key = f"chow:{account['account_id']}"
     create = _create_body(facility, parent_id, key)
-    # The historical account keeps its current name and address. The new account carries the website identity.
     evidence = [
         f"Lifetime revenue {account.get('lifetime_revenue')} and outstanding AR {account.get('outstanding_ar')} are both above zero.",
         f"Current parent is {account.get('parent_name') or account.get('parent_id') or 'blank'}. Bellhaven parent is {parent_id}.",

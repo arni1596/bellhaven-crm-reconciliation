@@ -1,5 +1,3 @@
-"""Read-only administrator reviews. Nothing here is sent to the CRM."""
-
 from __future__ import annotations
 
 from .match import match_accounts

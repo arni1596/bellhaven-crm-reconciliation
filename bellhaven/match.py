@@ -1,5 +1,3 @@
-"""Link website facilities to CRM accounts. Address is the identity signal."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field

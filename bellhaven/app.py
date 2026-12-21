@@ -1,5 +1,3 @@
-"""Local review app. A write happens only after Approve is clicked."""
-
 from __future__ import annotations
 
 import os

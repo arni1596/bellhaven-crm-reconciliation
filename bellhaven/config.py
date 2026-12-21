@@ -1,5 +1,3 @@
-"""Runtime settings. The CRM token is read from the environment and never logged."""
-
 from __future__ import annotations
 
 import os

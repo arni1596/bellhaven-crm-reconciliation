@@ -1,5 +1,3 @@
-"""Scrape every Bellhaven community, including the homepage-only facility."""
-
 from __future__ import annotations
 
 import re

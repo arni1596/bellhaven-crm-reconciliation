@@ -1,5 +1,3 @@
-"""CRM sandbox client. Reads are used by the pipeline. Only apply.py calls writes."""
-
 from __future__ import annotations
 
 import json

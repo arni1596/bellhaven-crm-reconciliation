@@ -1,5 +1,3 @@
-"""Address, name, phone, and money normalization used by matching and the CHOW rule."""
-
 from __future__ import annotations
 
 import math
@@ -232,7 +230,6 @@ def map_care_type(offerings: list[str] | tuple[str, ...]) -> str:
     for offering in offerings:
         key = re.sub(r"\s+", " ", offering.strip().lower())
         mapped.append(_CARE_MAP.get(key, offering.strip()))
-    # Keep order, drop empties and duplicates.
     seen = []
     for item in mapped:
         if item and item not in seen:

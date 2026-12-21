@@ -1,5 +1,3 @@
-"""SQLite ledger for proposals, decisions, and CRM operation ids."""
-
 from __future__ import annotations
 
 import json

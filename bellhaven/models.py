@@ -1,5 +1,3 @@
-"""Shared records. Matching and writes depend on these shapes, not on the UI."""
-
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field

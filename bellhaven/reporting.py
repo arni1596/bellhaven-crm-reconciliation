@@ -1,10 +1,3 @@
-"""Build a point-in-time SQLite extract and run the read-only sales reports.
-
-The extract is not a warehouse. It is rebuilt from a saved pre-change account
-file, a read-only account download, and the local decision ledger. It stores
-no phone numbers and no contacts.
-"""
-
 from __future__ import annotations
 
 import json

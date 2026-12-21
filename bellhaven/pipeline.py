@@ -1,5 +1,3 @@
-"""Read the website and the CRM, then refresh the review queue. Never writes."""
-
 from __future__ import annotations
 
 import json

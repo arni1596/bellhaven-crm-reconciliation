@@ -24,7 +24,7 @@ I am not claiming revenue saved or time saved. The parent and duplicate fixes po
 
 ## Quality
 
-Both balances have to be above zero before an account is treated as a billed history that must not be re-parented. A completed CHOW successor is not proposed as a duplicate of itself. That mistake appeared on a rerun, was not sent, and is covered by a test. `pytest` currently passes 24 tests. The tests use an in-memory CRM. The live GET is the check that matters after an approval.
+Both balances have to be above zero before an account is treated as a billed history that must not be re-parented. A completed CHOW successor is not proposed as a duplicate of itself. That mistake appeared on a rerun, was not sent, and is covered by a test. `pytest` currently passes 33 tests. The tests use an in-memory CRM. The live GET is the check that matters after an approval.
 
 ## AI
 

@@ -1,5 +1,3 @@
-"""Counts a reviewer can read without a completion percentage."""
-
 from __future__ import annotations
 
 from .contacts import administrator_reviews

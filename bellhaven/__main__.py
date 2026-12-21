@@ -1,5 +1,3 @@
-"""Commands: preflight, pipeline, serve. None of these approve a proposal."""
-
 from __future__ import annotations
 
 import argparse
