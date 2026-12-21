@@ -1,9 +1,9 @@
 import json
-from pathlib import Path
 
 import pytest
 
 from bellhaven.apply import ApplyError, StaleProposal, apply_proposal
+from bellhaven.crm import CrmClient, CrmError
 from bellhaven.match import match_accounts
 from bellhaven.models import Facility
 from bellhaven.normalize import money, requires_chow
@@ -11,8 +11,24 @@ from bellhaven.proposals import build_proposals, ownership_branch
 from bellhaven.scrape import parse_detail, parse_homepage_count, parse_listing, scrape
 from bellhaven.store import connect, get_proposal, list_proposals, mark_applied, mark_rejected, sync_proposals, start_run
 
-ROOT = Path(__file__).resolve().parents[1]
-SEED = ROOT / "tests" / "fixtures" / "crm_seed.json"
+BELLHAVEN = "0015QAPLGS3FVYEEEM"
+CEDAR = "001FWSQ30SFW6S7604"
+HARBOR = "001HBRV1EW9K2M4N7P"
+LIMA = "001LMA3115NCOLE001"
+LIMA_LOOKALIKE = "001LMHGT99OTHRST00"
+WILLOW = "001WLLWCK8060PRTGM"
+COLDWATER = "001CLDWTR90NMICHMI"
+UNION_SQUARE = "001UNSQ240MKTSTOH1"
+MARIETTA = "001A34WFSUYHCRBLFT"
+MARIETTA_CURRENT = "001F49761B31896CE5"
+MARIETTA_ZERO = "001MRT0REV0ARPHN01"
+ASHTABULA = "001NXP9X46CWEPSLSV"
+OWOSSO_LOSER = "001OWSSODUP1120WMA"
+OWOSSO_KEEP = "001OWSSOKEEP1120WM"
+LIMA_REVENUE = "001LMA4RVN47000AR0"
+LIMA_OPEN_AR = "001LMA0REV15AR0001"
+LIMA_NEGATIVE = "001LMANEG18742ADJ1"
+LIMA_MISSING_AR = "001LMAMISSARFIELD1"
 
 
 def test_chow_boundaries():
@@ -90,15 +106,16 @@ def _account(**kwargs):
     base = {
         "account_id": kwargs["account_id"],
         "name": kwargs.get("name", "Facility"),
-        "parent_id": kwargs.get("parent_id", "PARENT"),
+        "parent_id": kwargs.get("parent_id", BELLHAVEN),
         "parent_name": kwargs.get("parent_name", "Other"),
-        "billing_street": kwargs.get("billing_street", "1 Main St"),
+        "billing_street": kwargs.get("billing_street", "3115 N Cole St"),
         "billing_city": kwargs.get("billing_city", "Lima"),
         "billing_state": kwargs.get("billing_state", "OH"),
-        "billing_zip": kwargs.get("billing_zip", "45801"),
+        "billing_zip": kwargs.get("billing_zip", "45801-4418"),
         "care_type": "Skilled Nursing",
         "status": kwargs.get("status", "Active"),
-        "phone": kwargs.get("phone", "(555) 010-0000"),
+        "phone": kwargs.get("phone", "(231) 539-3617"),
+        "updated_at": kwargs.get("updated_at", None),
         "lifetime_revenue": kwargs.get("lifetime_revenue", 0),
         "outstanding_ar": kwargs.get("outstanding_ar", 0),
         "chow_current_account": kwargs.get("chow_current_account", ""),
@@ -111,7 +128,7 @@ def _account(**kwargs):
 
 def _parent():
     return _account(
-        account_id="PARENT",
+        account_id=BELLHAVEN,
         name="Bellhaven Senior Living (Parent Account)",
         parent_id="",
         parent_name="",
@@ -124,16 +141,16 @@ def _parent():
 
 def _facility(**kwargs):
     return Facility(
-        slug=kwargs.get("slug", "bellhaven-of-lima"),
-        url="https://example.test/communities/x",
+        slug=kwargs.get("slug", "bellhaven-crossings-of-lima"),
+        url="https://analyst-assessment-production.up.railway.app/communities/bellhaven-crossings-of-lima",
         name=kwargs.get("name", "Bellhaven of Lima"),
-        street=kwargs.get("street", "1 Main St"),
+        street=kwargs.get("street", "3115 N. Cole Street"),
         city=kwargs.get("city", "Lima"),
         state=kwargs.get("state", "OH"),
         zip=kwargs.get("zip", "45801"),
         care_offerings=("Assisted Living",),
-        phone=kwargs.get("phone", "(555) 010-0000"),
-        administrator="Ada",
+        phone=kwargs.get("phone", "(231) 539-3617"),
+        administrator="Tricia Fitch",
     )
 
 
@@ -143,49 +160,49 @@ def _kinds(facilities, accounts):
 
 
 def test_exact_match_is_confirmed_and_similar_names_are_not():
-    good = _account(account_id="GOOD", name="Bellhaven of Lima", parent_id="PARENT", parent_name="Bellhaven")
+    good = _account(account_id=LIMA, name="Bellhaven of Lima", parent_id=BELLHAVEN, parent_name="Bellhaven")
     lookalike = _account(
-        account_id="ALIKE",
+        account_id=LIMA_LOOKALIKE,
         name="Bellhaven of Lima Heights",
         billing_street="99 Other St",
-        parent_id="OTHER",
+        parent_id="001OTHRPRNT0000001",
         parent_name="Other",
     )
     proposals, confirmed = _kinds([_facility()], [_parent(), good, lookalike])
     assert proposals == []
-    assert confirmed[0]["account_id"] == "GOOD"
+    assert confirmed[0]["account_id"] == LIMA
 
 
 def test_outdated_name_wrong_parent_missing_and_stale():
-    renamed = _account(account_id="OLD", name="Sunny Acres", parent_id="PARENT", parent_name="Bellhaven", billing_street="8 Willow Creek Ln", billing_city="Portage", billing_state="MI", billing_zip="49024")
-    wrong_parent = _account(account_id="MOVE", name="Bellhaven of Lima", parent_id="HARBOR", parent_name="Harborview", lifetime_revenue=10, outstanding_ar=0)
+    renamed = _account(account_id=WILLOW, name="Sunny Acres", parent_id=BELLHAVEN, parent_name="Bellhaven", billing_street="8060 Willow Creek Ln", billing_city="Portage", billing_state="MI", billing_zip="49024")
+    wrong_parent = _account(account_id=LIMA_REVENUE, name="Bellhaven of Lima", parent_id=HARBOR, parent_name="Harborview", lifetime_revenue="$47,000.00", outstanding_ar="0.00")
     missing = _facility(slug="bellhaven-of-batavia", name="Bellhaven of Batavia", street="2000 Hospital Dr", city="Batavia", zip="45103")
-    stale = _account(account_id="GONE", name="Bellhaven of Coldwater", parent_id="PARENT", billing_street="90 N Michigan Ave", billing_city="Coldwater", billing_state="MI", billing_zip="49036")
+    stale = _account(account_id=COLDWATER, name="Bellhaven of Coldwater", parent_id=BELLHAVEN, billing_street="90 N Michigan Ave", billing_city="Coldwater", billing_state="MI", billing_zip="49036", updated_at=None)
     facilities = [
-        _facility(slug="willow", name="Bellhaven Willow Creek", street="8 Willow Creek Lane", city="Portage", state="MI", zip="49024"),
+        _facility(slug="willow", name="Bellhaven Willow Creek", street="8060 Willow Creek Lane", city="Portage", state="MI", zip="49024"),
         _facility(),
         missing,
     ]
     proposals, _confirmed = _kinds(facilities, [_parent(), renamed, wrong_parent, stale])
     by_key = {item.key: item for item in proposals}
-    assert by_key["update:OLD"].action["body"]["name"] == "Bellhaven Willow Creek"
-    assert "parent_id" not in by_key["update:OLD"].action["body"]
-    assert by_key["update:MOVE"].action["body"] == {"parent_id": "PARENT"}
-    assert by_key["update:MOVE"].category == "High-confidence match with a required correction"
+    assert by_key[f"update:{WILLOW}"].action["body"]["name"] == "Bellhaven Willow Creek"
+    assert "parent_id" not in by_key[f"update:{WILLOW}"].action["body"]
+    assert by_key[f"update:{LIMA_REVENUE}"].action["body"] == {"parent_id": BELLHAVEN}
+    assert by_key[f"update:{LIMA_REVENUE}"].category == "High-confidence match with a required correction"
     assert by_key["create:bellhaven-of-batavia"].action["type"] == "create"
-    assert by_key["stale:GONE"].action["body"]["status"] == "Needs Review"
-    assert "closure" in by_key["stale:GONE"].action["body"]["note"] or "not treated as a closure" in by_key["stale:GONE"].action["body"]["note"]
+    assert by_key[f"stale:{COLDWATER}"].action["body"]["status"] == "Needs Review"
+    assert "closure" in by_key[f"stale:{COLDWATER}"].action["body"]["note"] or "not treated as a closure" in by_key[f"stale:{COLDWATER}"].action["body"]["note"]
 
 
 def test_similar_name_different_street_creates_instead_of_reparenting():
     other = _account(
-        account_id="MARKET",
+        account_id=UNION_SQUARE,
         name="Union Square Senior Living",
         billing_street="240 Market St",
         billing_city="New Albany",
         billing_state="OH",
         billing_zip="43054",
-        parent_id="OTHER",
+        parent_id="001OTHRPRNT0000001",
     )
     facility = _facility(
         slug="bellhaven-at-union-square",
@@ -197,56 +214,73 @@ def test_similar_name_different_street_creates_instead_of_reparenting():
     proposals, _confirmed = _kinds([facility], [_parent(), other])
     assert len(proposals) == 1
     assert proposals[0].action["type"] == "create"
-    assert proposals[0].action["body"]["parent_id"] == "PARENT"
-    assert "MARKET" not in json.dumps(proposals[0].action)
+    assert proposals[0].action["body"]["parent_id"] == BELLHAVEN
+    assert UNION_SQUARE not in json.dumps(proposals[0].action)
 
 
 def test_duplicate_keeps_financial_record_and_chow_when_both_balances_positive():
     billed = _account(
-        account_id="BILLED",
-        name="Old Marietta",
-        parent_id="CEDAR",
+        account_id=MARIETTA,
+        name="Bellhaven of Marietta",
+        parent_id=CEDAR,
         parent_name="Cedar Trail",
-        lifetime_revenue=51250,
-        outstanding_ar=3800,
-        phone="(111) 111-1111",
+        billing_street="805 Colegate Dr",
+        billing_city="Marietta",
+        billing_zip="45750",
+        lifetime_revenue="51,250.00",
+        outstanding_ar="$3,800.00",
+        phone="(740) 373-0091",
+        updated_at=None,
     )
     pretty = _account(
-        account_id="PRETTY",
-        name="Bellhaven of Lima",
-        parent_id="PARENT",
+        account_id=MARIETTA_ZERO,
+        name="Bellhaven of Marietta",
+        parent_id=BELLHAVEN,
         parent_name="Bellhaven",
+        billing_street="805 Colegate Dr",
+        billing_city="Marietta",
+        billing_zip="45750",
         lifetime_revenue=0,
         outstanding_ar=0,
-        phone="(555) 010-0000",
+        phone="(614) 337-1967",
     )
-    proposals, _confirmed = _kinds([_facility(name="Bellhaven of Lima")], [_parent(), billed, pretty])
+    proposals, _confirmed = _kinds(
+        [_facility(slug="bellhaven-of-marietta", name="Bellhaven of Marietta", street="805 Colegate Drive", city="Marietta", zip="45750", phone="(614) 337-1967")],
+        [_parent(), billed, pretty],
+    )
     by_type = {item.action["type"]: item for item in proposals}
-    assert by_type["chow"].action["old_account_id"] == "BILLED"
-    assert by_type["duplicate"].action["loser_id"] == "PRETTY"
-    assert by_type["duplicate"].action["target"] == {"successor_of": "BILLED"}
-    assert "BILLED" not in [item.action.get("loser_id") for item in proposals]
+    assert by_type["chow"].action["old_account_id"] == MARIETTA
+    assert by_type["duplicate"].action["loser_id"] == MARIETTA_ZERO
+    assert by_type["duplicate"].action["target"] == {"successor_of": MARIETTA}
+    assert MARIETTA not in [item.action.get("loser_id") for item in proposals]
 
 
 def test_zero_ar_reparents_directly_even_with_revenue():
-    account = _account(account_id="LIMA", name="Bellhaven of Lima", parent_id="HARBOR", lifetime_revenue=47000, outstanding_ar=0)
+    account = _account(account_id=LIMA_REVENUE, name="Bellhaven of Lima", parent_id=HARBOR, lifetime_revenue="$47,000.00", outstanding_ar="0.00")
     proposals, _ = _kinds([_facility()], [_parent(), account])
-    assert proposals[0].action == {"type": "patch", "account_id": "LIMA", "body": {"parent_id": "PARENT"}}
+    assert proposals[0].action == {"type": "patch", "account_id": LIMA_REVENUE, "body": {"parent_id": BELLHAVEN}}
 
 
 def test_zero_revenue_reparents_directly_with_open_ar():
-    account = _account(account_id="LIMA", name="Bellhaven of Lima", parent_id="HARBOR", lifetime_revenue=0, outstanding_ar=15)
+    account = _account(account_id=LIMA_OPEN_AR, name="Bellhaven of Lima", parent_id=HARBOR, lifetime_revenue="0", outstanding_ar="15.00")
     proposals, _ = _kinds([_facility()], [_parent(), account])
     assert proposals[0].action["type"] == "patch"
-    assert proposals[0].action["body"]["parent_id"] == "PARENT"
+    assert proposals[0].action["body"]["parent_id"] == BELLHAVEN
 
 
 def test_negative_or_missing_financials_do_not_move_parent():
-    negative = _account(account_id="NEG", name="Bellhaven of Lima", parent_id="HARBOR", lifetime_revenue=-5, outstanding_ar=10)
+    negative = _account(
+        account_id=LIMA_NEGATIVE,
+        name="Bellhaven of Lima",
+        parent_id=HARBOR,
+        lifetime_revenue="-412.18",
+        outstanding_ar="1,240.55",
+        updated_at="2026-03-14T18:22:07-05:00",
+    )
     proposals, _ = _kinds([_facility()], [_parent(), negative])
     assert proposals[0].executable is False
     assert proposals[0].action["type"] == "none"
-    missing = _account(account_id="MISS", name="Bellhaven of Lima", parent_id="HARBOR", lifetime_revenue=10, outstanding_ar=10)
+    missing = _account(account_id=LIMA_MISSING_AR, name="Bellhaven of Lima", parent_id=HARBOR, lifetime_revenue="10.00", outstanding_ar="10.00")
     del missing["outstanding_ar"]
     proposals, _ = _kinds([_facility()], [_parent(), missing])
     assert proposals[0].executable is False
@@ -254,9 +288,9 @@ def test_negative_or_missing_financials_do_not_move_parent():
 
 def test_ambiguous_po_box_without_phone_does_not_create():
     po = _account(
-        account_id="PO",
+        account_id=ASHTABULA,
         name="Bellhaven of Ashtabula",
-        parent_id="PARENT",
+        parent_id=BELLHAVEN,
         billing_street="PO Box 517",
         billing_city="Ashtabula",
         billing_state="OH",
@@ -278,9 +312,9 @@ def test_ambiguous_po_box_without_phone_does_not_create():
 
 def test_po_box_with_matching_phone_proposes_street_update():
     po = _account(
-        account_id="PO",
+        account_id=ASHTABULA,
         name="Bellhaven of Ashtabula",
-        parent_id="PARENT",
+        parent_id=BELLHAVEN,
         billing_street="P.O. Box 517",
         billing_city="Ashtabula",
         billing_state="OH",
@@ -324,7 +358,7 @@ class MemoryCrm:
     def create_account(self, payload):
         from bellhaven.crm import CrmError
 
-        new_id = f"NEW{self.creates + 1:04d}"
+        new_id = f"001C{self.creates + 1:014d}"
         self.accounts[new_id] = {
             "account_id": new_id,
             "name": payload["name"],
@@ -369,8 +403,18 @@ def _queue(tmp_path, proposals):
 
 
 def test_chow_apply_preserves_history_and_retry_does_not_create_again(tmp_path):
-    billed = _account(account_id="BILLED", name="Old Marietta", parent_id="CEDAR", lifetime_revenue=50, outstanding_ar=5, billing_street="805 Colegate Dr", billing_city="Marietta", billing_zip="45750")
-    facility = _facility(slug="bellhaven-of-marietta", name="Bellhaven of Marietta", street="805 Colegate Dr", city="Marietta", zip="45750")
+    billed = _account(
+        account_id=MARIETTA,
+        name="Bellhaven of Marietta",
+        parent_id=CEDAR,
+        lifetime_revenue="51,250.00",
+        outstanding_ar="$3,800.00",
+        billing_street="805 Colegate Dr",
+        billing_city="Marietta",
+        billing_zip="45750-1842",
+        updated_at=None,
+    )
+    facility = _facility(slug="bellhaven-of-marietta", name="Bellhaven of Marietta", street="805 Colegate Drive", city="Marietta", zip="45750")
     proposals, _ = _kinds([facility], [_parent(), billed])
     chow = next(item for item in proposals if item.action["type"] == "chow")
     crm = MemoryCrm([_parent(), billed])
@@ -379,59 +423,66 @@ def test_chow_apply_preserves_history_and_retry_does_not_create_again(tmp_path):
     with pytest.raises(ApplyError):
         apply_proposal(conn, crm, chow.key, "approve")
     assert crm.creates == 1
-    assert crm.accounts["BILLED"]["parent_id"] == "CEDAR"
-    assert crm.accounts["BILLED"]["chow_current_account"] == ""
-    created_ids = [account_id for account_id in crm.accounts if account_id.startswith("NEW")]
+    assert crm.accounts[MARIETTA]["parent_id"] == CEDAR
+    assert crm.accounts[MARIETTA]["chow_current_account"] == ""
+    created_ids = [account_id for account_id in crm.accounts if account_id.startswith("001C")]
     assert len(created_ids) == 1
     apply_proposal(conn, crm, chow.key, "retry")
     assert crm.creates == 1
-    linked = crm.accounts["BILLED"]
+    linked = crm.accounts[MARIETTA]
     assert linked["chow_current_account"] == created_ids[0]
-    assert linked["parent_id"] == "CEDAR"
-    assert linked["lifetime_revenue"] == 50
-    assert linked["outstanding_ar"] == 5
-    assert linked["name"] == "Old Marietta"
+    assert linked["parent_id"] == CEDAR
+    assert linked["lifetime_revenue"] == "51,250.00"
+    assert linked["outstanding_ar"] == "$3,800.00"
+    assert linked["name"] == "Bellhaven of Marietta"
     successor = crm.accounts[created_ids[0]]
-    assert successor["parent_id"] == "PARENT"
+    assert successor["parent_id"] == BELLHAVEN
     assert successor["name"] == "Bellhaven of Marietta"
 
 
 def test_existing_chow_link_is_reused(tmp_path):
-    billed = _account(account_id="BILLED", name="Old", parent_id="CEDAR", lifetime_revenue=50, outstanding_ar=5)
-    successor = _account(account_id="SUCC", name="Bellhaven of Lima", parent_id="PARENT", parent_name="Bellhaven", billing_street="1 Main St", created_by_candidate=True)
-    billed["chow_current_account"] = "SUCC"
+    billed = _account(account_id=MARIETTA, name="Bellhaven of Marietta", parent_id=CEDAR, lifetime_revenue="51,250.00", outstanding_ar="$3,800.00")
+    successor = _account(
+        account_id=MARIETTA_CURRENT,
+        name="Bellhaven of Lima",
+        parent_id=BELLHAVEN,
+        parent_name="Bellhaven",
+        billing_street="3115 N Cole St",
+        created_by_candidate=True,
+        updated_at="2026-03-14T18:22:07-05:00",
+    )
+    billed["chow_current_account"] = MARIETTA_CURRENT
     facility = _facility()
     proposals, _ = _kinds([facility], [_parent(), billed])
-    # The matcher sees the successor at the same address too, so build from the historical account only.
+    # The matcher also sees the successor at this address, so the proposal is built from the billed account alone.
     from bellhaven.proposals import _chow
     from bellhaven.match import FacilityMatch
 
-    proposal = _chow(FacilityMatch(facility, "exact_address", [billed]), billed, "PARENT", {})
+    proposal = _chow(FacilityMatch(facility, "exact_address", [billed]), billed, BELLHAVEN, {})
     crm = MemoryCrm([_parent(), billed, successor])
-    # Basis still says chow is already SUCC, and the link matches the website identity.
     billed_live = dict(billed)
-    crm.accounts["BILLED"] = billed_live
-    crm.accounts["SUCC"]["note"] = proposal.action["create"]["note"]
+    crm.accounts[MARIETTA] = billed_live
+    crm.accounts[MARIETTA_CURRENT]["note"] = proposal.action["create"]["note"]
     conn = _queue(tmp_path, [proposal])
     result = apply_proposal(conn, crm, proposal.key, "again")
     assert crm.creates == 0
-    assert result["created"] == "SUCC"
+    assert result["created"] == MARIETTA_CURRENT
     assert result["already_applied"] is True
 
 
 def test_stale_proposal_and_failed_verification_do_not_mark_applied(tmp_path):
-    account = _account(account_id="LIMA", name="Bellhaven of Lima", parent_id="HARBOR", lifetime_revenue=10, outstanding_ar=0)
+    account = _account(account_id=LIMA, name="Bellhaven of Lima", parent_id=HARBOR, lifetime_revenue="10.00", outstanding_ar="0.00")
     proposals, _ = _kinds([_facility()], [_parent(), account])
     conn = _queue(tmp_path, proposals)
     crm = MemoryCrm([_parent(), account])
-    crm.accounts["LIMA"]["lifetime_revenue"] = 10
-    crm.accounts["LIMA"]["outstanding_ar"] = 25
+    crm.accounts[LIMA]["lifetime_revenue"] = "10.00"
+    crm.accounts[LIMA]["outstanding_ar"] = "25.00"
     with pytest.raises(StaleProposal):
         apply_proposal(conn, crm, proposals[0].key, "approve")
     assert crm.patches == []
     assert get_proposal(conn, proposals[0].key)["status"] == "blocked_stale"
 
-    account = _account(account_id="LIMA", name="Old Name", parent_id="PARENT")
+    account = _account(account_id=LIMA, name="Sunny Acres of Lima", parent_id=BELLHAVEN)
     facility = _facility(name="Bellhaven of Lima")
     proposals, _ = _kinds([facility], [_parent(), account])
     conn = _queue(tmp_path, proposals)
@@ -448,7 +499,7 @@ def test_stale_proposal_and_failed_verification_do_not_mark_applied(tmp_path):
 
 
 def test_rejected_and_repeat_runs_do_not_reopen_the_same_decision(tmp_path):
-    account = _account(account_id="LIMA", name="Old Name", parent_id="PARENT")
+    account = _account(account_id=LIMA, name="Sunny Acres of Lima", parent_id=BELLHAVEN, updated_at=None)
     proposals, _ = _kinds([_facility(name="Bellhaven of Lima")], [_parent(), account])
     conn = connect(tmp_path / "state.db")
     first = start_run(conn, "test")
@@ -473,22 +524,21 @@ def test_rejected_and_repeat_runs_do_not_reopen_the_same_decision(tmp_path):
 
 
 def test_duplicate_apply_sets_marker_and_refuses_financial_loser(tmp_path):
-    loser = _account(account_id="COPY", name="Cedar Trail of Lima", parent_id="CEDAR", phone="(555) 019-9999")
-    winner = _account(account_id="KEEP", name="Bellhaven of Lima", parent_id="PARENT", parent_name="Bellhaven", phone="(555) 010-0000")
+    loser = _account(account_id=OWOSSO_LOSER, name="Cedar Trail of Lima", parent_id=CEDAR, phone="(989) 725-8814")
+    winner = _account(account_id=OWOSSO_KEEP, name="Bellhaven of Lima", parent_id=BELLHAVEN, parent_name="Bellhaven", phone="(231) 539-3617")
     proposals, _ = _kinds([_facility()], [_parent(), loser, winner])
     duplicate = next(item for item in proposals if item.action["type"] == "duplicate")
     crm = MemoryCrm([_parent(), loser, winner])
     conn = _queue(tmp_path, [duplicate])
     result = apply_proposal(conn, crm, duplicate.key, "approve")
     assert result["verified"] is True
-    assert crm.accounts["COPY"]["status"] == "Inactive"
-    assert crm.accounts["COPY"]["duplicate_of_account"] == "KEEP"
-    assert crm.accounts["COPY"]["parent_id"] == "CEDAR"
-    crm.accounts["COPY"]["lifetime_revenue"] = 20
-    crm.accounts["COPY"]["outstanding_ar"] = 4
-    crm.accounts["COPY"]["status"] = "Active"
-    crm.accounts["COPY"]["duplicate_of_account"] = ""
-    # Rebuild a fresh pending row after the verified apply.
+    assert crm.accounts[OWOSSO_LOSER]["status"] == "Inactive"
+    assert crm.accounts[OWOSSO_LOSER]["duplicate_of_account"] == OWOSSO_KEEP
+    assert crm.accounts[OWOSSO_LOSER]["parent_id"] == CEDAR
+    crm.accounts[OWOSSO_LOSER]["lifetime_revenue"] = "20.00"
+    crm.accounts[OWOSSO_LOSER]["outstanding_ar"] = "4.00"
+    crm.accounts[OWOSSO_LOSER]["status"] = "Active"
+    crm.accounts[OWOSSO_LOSER]["duplicate_of_account"] = ""
     conn2 = _queue(tmp_path / "again", [duplicate])
     with pytest.raises(StaleProposal):
         apply_proposal(conn2, crm, duplicate.key, "again")
@@ -505,7 +555,6 @@ def test_create_searches_before_posting_a_second_account(tmp_path):
     assert result["verified"] is True
     assert crm.creates == 1
     assert sum(1 for row in crm.accounts.values() if row["name"] == "Bellhaven of Batavia") == 1
-    # A lost POST that never landed does not leave an account behind, and a later approval creates one.
     crm.fail_before_commit = True
 
     def create_account(payload):
@@ -529,19 +578,20 @@ def test_create_searches_before_posting_a_second_account(tmp_path):
 
 def test_apply_refuses_to_inactivate_the_chow_successor(tmp_path):
     billed = _account(
-        account_id="BILLED",
-        parent_id="CEDAR",
-        lifetime_revenue=51250,
-        outstanding_ar=3800,
-        chow_current_account="NEW",
+        account_id=MARIETTA,
+        parent_id=CEDAR,
+        lifetime_revenue="51,250.00",
+        outstanding_ar="$3,800.00",
+        chow_current_account=MARIETTA_CURRENT,
+        updated_at=None,
     )
-    current = _account(account_id="NEW", name="Bellhaven of Marietta", parent_id="PARENT", parent_name="Bellhaven")
+    current = _account(account_id=MARIETTA_CURRENT, name="Bellhaven of Marietta", parent_id=BELLHAVEN, parent_name="Bellhaven")
     from bellhaven.proposals import _basis
 
     proposal = {
-        "key": "duplicate:NEW",
-        "action": {"type": "duplicate", "loser_id": "NEW", "target": {"successor_of": "BILLED"}},
-        "basis": {"NEW": _basis(current)},
+        "key": f"duplicate:{MARIETTA_CURRENT}",
+        "action": {"type": "duplicate", "loser_id": MARIETTA_CURRENT, "target": {"successor_of": MARIETTA}},
+        "basis": {MARIETTA_CURRENT: _basis(current)},
     }
     crm = MemoryCrm([_parent(), billed, current])
     conn = connect(tmp_path / "state.db")
@@ -550,30 +600,32 @@ def test_apply_refuses_to_inactivate_the_chow_successor(tmp_path):
 
         _duplicate(conn, crm, proposal)
     assert crm.patches == []
-    assert crm.accounts["NEW"]["status"] == "Active"
-    assert crm.accounts["BILLED"]["parent_id"] == "CEDAR"
+    assert crm.accounts[MARIETTA_CURRENT]["status"] == "Active"
+    assert crm.accounts[MARIETTA]["parent_id"] == CEDAR
 
 
 def test_completed_chow_does_not_duplicate_the_current_account():
     billed = _account(
-        account_id="BILLED",
+        account_id=MARIETTA,
         name="Bellhaven of Marietta",
-        parent_id="CEDAR",
-        lifetime_revenue=51250,
-        outstanding_ar=3800,
-        chow_current_account="NEW",
+        parent_id=CEDAR,
+        lifetime_revenue="51,250.00",
+        outstanding_ar="$3,800.00",
+        chow_current_account=MARIETTA_CURRENT,
         billing_street="805 Colegate Dr",
         billing_city="Marietta",
-        billing_zip="45750",
+        billing_zip="45750-1842",
+        updated_at=None,
     )
     current = _account(
-        account_id="NEW",
+        account_id=MARIETTA_CURRENT,
         name="Bellhaven of Marietta",
-        parent_id="PARENT",
+        parent_id=BELLHAVEN,
         parent_name="Bellhaven",
-        billing_street="805 Colegate Dr",
+        billing_street="805 Colegate Drive",
         billing_city="Marietta",
         billing_zip="45750",
+        updated_at="2026-11-02T19:14:33-05:00",
     )
     facility = _facility(slug="bellhaven-of-marietta", name="Bellhaven of Marietta", street="805 Colegate Dr", city="Marietta", zip="45750")
     proposals, _ = _kinds([facility], [_parent(), billed, current])
@@ -581,12 +633,12 @@ def test_completed_chow_does_not_duplicate_the_current_account():
 
 
 def test_finished_duplicate_and_review_flag_are_not_proposed_again():
-    loser = _account(account_id="COPY", name="Cedar Trail of Lima", parent_id="CEDAR", status="Inactive", duplicate_of_account="KEEP")
-    winner = _account(account_id="KEEP", name="Bellhaven of Lima", parent_id="PARENT", parent_name="Bellhaven")
+    loser = _account(account_id=OWOSSO_LOSER, name="Cedar Trail of Lima", parent_id=CEDAR, status="Inactive", duplicate_of_account=OWOSSO_KEEP)
+    winner = _account(account_id=OWOSSO_KEEP, name="Bellhaven of Lima", parent_id=BELLHAVEN, parent_name="Bellhaven")
     gone = _account(
-        account_id="GONE",
+        account_id=COLDWATER,
         name="Bellhaven of Coldwater",
-        parent_id="PARENT",
+        parent_id=BELLHAVEN,
         parent_name="Bellhaven",
         status="Needs Review",
         billing_street="90 N Michigan Ave",
@@ -599,7 +651,7 @@ def test_finished_duplicate_and_review_flag_are_not_proposed_again():
 
 
 def test_completed_work_returns_to_applied_when_it_is_no_longer_proposed(tmp_path):
-    account = _account(account_id="LIMA", name="Old Name", parent_id="PARENT")
+    account = _account(account_id=LIMA, name="Sunny Acres of Lima", parent_id=BELLHAVEN, updated_at=None)
     proposals, _ = _kinds([_facility(name="Bellhaven of Lima")], [_parent(), account])
     conn = connect(tmp_path / "state.db")
     first = start_run(conn, "test")
@@ -621,7 +673,7 @@ def test_completed_work_returns_to_applied_when_it_is_no_longer_proposed(tmp_pat
 
 
 def test_rejected_work_stays_rejected_when_it_is_no_longer_proposed(tmp_path):
-    account = _account(account_id="LIMA", name="Old Name", parent_id="PARENT")
+    account = _account(account_id=LIMA, name="Sunny Acres of Lima", parent_id=BELLHAVEN)
     proposals, _ = _kinds([_facility(name="Bellhaven of Lima")], [_parent(), account])
     conn = connect(tmp_path / "state.db")
     first = start_run(conn, "test")
@@ -640,3 +692,32 @@ def test_rejected_work_stays_rejected_when_it_is_no_longer_proposed(tmp_path):
     third = start_run(conn, "test")
     sync_proposals(conn, [], third)
     assert get_proposal(conn, proposals[0].key)["status"] == "rejected"
+
+
+class _Page:
+    def __init__(self, payload):
+        self.status_code = 200
+        self.text = json.dumps(payload)
+        self._payload = payload
+
+    def json(self):
+        return self._payload
+
+
+class _PagingSession:
+    def request(self, method, url, headers=None, timeout=30, allow_redirects=False, params=None, **kwargs):
+        page = int((params or {}).get("page", 1))
+        if page == 1:
+            rows = [
+                {"account_id": MARIETTA, "name": "Bellhaven of Marietta"},
+                {"account_id": MARIETTA_CURRENT, "name": "Bellhaven of Marietta"},
+            ]
+        else:
+            rows = [{"account_id": MARIETTA, "name": "Bellhaven of Marietta"}]
+        return _Page({"data": rows, "total": 3})
+
+
+def test_paged_read_rejects_a_repeated_account_id():
+    client = CrmClient(token="local-test-token", base="https://crm.example.test/api/v1", session=_PagingSession())
+    with pytest.raises(CrmError, match="duplicate ids"):
+        client.list_accounts()

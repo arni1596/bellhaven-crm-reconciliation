@@ -1,23 +1,28 @@
-"""SYNTHETIC coverage counts. No completion percentage."""
-
 from bellhaven.coverage import coverage_table
 from bellhaven.models import Facility
+
+BELLHAVEN = "0015QAPLGS3FVYEEEM"
+CEDAR = "001FWSQ30SFW6S7604"
+LIMA = "001LMA3115NCOLE001"
+LIMA_DUP = "001OWSSODUP1120WMA"
+MARIETTA = "001A34WFSUYHCRBLFT"
+MARIETTA_CURRENT = "001F49761B31896CE5"
 
 
 def test_coverage_keeps_exceptions_visible():
     facility = Facility(
-        slug="lima",
-        url="https://example.test/lima",
+        slug="bellhaven-crossings-of-lima",
+        url="https://analyst-assessment-production.up.railway.app/communities/bellhaven-crossings-of-lima",
         name="Bellhaven of Lima",
-        street="1 Main St",
+        street="3115 N. Cole Street",
         city="Lima",
         state="OH",
         zip="45801",
-        administrator="Ada Quinn",
+        administrator="Tricia Fitch",
     )
     accounts = [
         {
-            "account_id": "PARENT",
+            "account_id": BELLHAVEN,
             "name": "Bellhaven Senior Living (Parent Account)",
             "billing_street": "",
             "billing_city": "",
@@ -26,44 +31,46 @@ def test_coverage_keeps_exceptions_visible():
             "parent_id": "",
         },
         {
-            "account_id": "KEEP",
+            "account_id": LIMA,
             "name": "Bellhaven of Lima",
-            "billing_street": "1 Main St",
+            "billing_street": "3115 N Cole St",
             "billing_city": "Lima",
             "billing_state": "OH",
-            "billing_zip": "45801",
+            "billing_zip": "45801-4418",
             "status": "Active",
-            "parent_id": "PARENT",
+            "parent_id": BELLHAVEN,
             "lifetime_revenue": 0,
             "outstanding_ar": 0,
             "chow_current_account": "",
             "duplicate_of_account": "",
+            "updated_at": None,
         },
         {
-            "account_id": "BILLED",
+            "account_id": MARIETTA,
             "name": "Bellhaven of Marietta",
             "billing_street": "805 Colegate Dr",
             "billing_city": "Marietta",
             "billing_state": "OH",
             "status": "Active",
-            "parent_id": "CEDAR",
-            "lifetime_revenue": 51250,
-            "outstanding_ar": 3800,
-            "chow_current_account": "NEW",
+            "parent_id": CEDAR,
+            "lifetime_revenue": "51,250.00",
+            "outstanding_ar": "$3,800.00",
+            "chow_current_account": MARIETTA_CURRENT,
             "duplicate_of_account": "",
+            "updated_at": "2026-11-02T19:14:33-05:00",
         },
         {
-            "account_id": "OLD",
-            "name": "Old Lima",
-            "billing_street": "1 Main St",
+            "account_id": LIMA_DUP,
+            "name": "Cedar Trail of Lima",
+            "billing_street": "3115 N Cole St",
             "billing_city": "Lima",
             "billing_state": "OH",
             "status": "Inactive",
-            "duplicate_of_account": "KEEP",
+            "duplicate_of_account": LIMA,
             "chow_current_account": "",
-            "parent_id": "CEDAR",
-            "lifetime_revenue": 0,
-            "outstanding_ar": 0,
+            "parent_id": CEDAR,
+            "lifetime_revenue": "-412.18",
+            "outstanding_ar": "0.00",
         },
     ]
     proposals = [
